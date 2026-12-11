@@ -36,6 +36,10 @@ func parseValue(javascriptValue app.Value, targetValue reflect.Value) error {
 		slog.Debug("parseValue: Parsing javascript value", "javascriptValue", javascriptValue, "targetType", targetValue.Type().String())
 	}
 
+	if targetValue.Kind() == reflect.Pointer && targetValue.IsNil() {
+		targetValue.Set(reflect.New(targetValue.Type().Elem()))
+	}
+
 	if targetValue.Kind() != reflect.Pointer && targetValue.CanAddr() {
 		if targetValue.Addr().Type().Implements(reflect.TypeFor[Unmarshaler]()) {
 			if debug {
@@ -86,6 +90,10 @@ func parseValue(javascriptValue app.Value, targetValue reflect.Value) error {
 
 	if debug {
 		slog.Debug("parseValue: targetValue.", "kind", targetValue.Kind())
+	}
+
+	if targetValue.Kind() == reflect.Pointer {
+		targetValue = targetValue.Elem()
 	}
 
 	switch targetValue.Kind() {

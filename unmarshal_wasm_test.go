@@ -9,6 +9,7 @@ import (
 	"github.com/lmittmann/tint"
 	"github.com/mattn/go-isatty"
 	"github.com/maxence-charriere/go-app/v11/pkg/app"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -237,6 +238,53 @@ func TestUnmarshal(t *testing.T) {
 				{Type: "work", Value: "111-555-2000"},
 			}, target.PhoneNumbers)
 			require.Equal(t, Timestamp(time.Date(2026, time.January, 1, 12, 30, 0, 0, time.UTC)), target.CreatedAt)
+		})
+		t.Run("Perfect struct with pointers", func(t *testing.T) {
+			type hasRawValue struct {
+				RawValue app.Value `javascript:"@this"`
+			}
+			type base struct {
+				Name *string `javascript:"name"`
+				Age  *int    `javascript:"age"`
+			}
+			var target struct {
+				hasRawValue
+				base
+				IsStudent      *bool    `javascript:"isStudent"`
+				Height         *float64 `javascript:"height"`
+				EmailAddresses []string `javascript:"emailAddresses"`
+				PhoneNumbers   []struct {
+					Type  string `javascript:"type"`
+					Value string `javascript:"value"`
+				} `javascript:"phoneNumbers"`
+				CreatedAt *Timestamp `javascript:"createdAt"`
+			}
+			err := Unmarshal(jsObjectValue, &target)
+			require.NoError(t, err)
+			assert.Equal(t, jsObjectValue, target.RawValue)
+			if assert.NotNil(t, target.Name) {
+				assert.Equal(t, "John", *target.Name)
+			}
+			if assert.NotNil(t, target.Age) {
+				assert.Equal(t, 30, *target.Age)
+			}
+			if assert.NotNil(t, target.IsStudent) {
+				assert.True(t, *target.IsStudent)
+			}
+			if assert.NotNil(t, target.Height) {
+				assert.Equal(t, 1.75, *target.Height)
+			}
+			assert.Equal(t, []string{"john1@example.com", "john2@example.com"}, target.EmailAddresses)
+			assert.Equal(t, []struct {
+				Type  string `javascript:"type"`
+				Value string `javascript:"value"`
+			}{
+				{Type: "home", Value: "111-555-1000"},
+				{Type: "work", Value: "111-555-2000"},
+			}, target.PhoneNumbers)
+			if assert.NotNil(t, target.CreatedAt) {
+				assert.Equal(t, Timestamp(time.Date(2026, time.January, 1, 12, 30, 0, 0, time.UTC)), *target.CreatedAt)
+			}
 		})
 		t.Run("Struct with ignored field", func(t *testing.T) {
 			var target struct {
