@@ -10,6 +10,11 @@ import (
 	"github.com/maxence-charriere/go-app/v11/pkg/app"
 )
 
+var (
+	ErrUnsupportedTargetInterface = fmt.Errorf("unsupported target interface")
+	ErrUnsupportedTargetValueKind = fmt.Errorf("unsupported target value kind")
+)
+
 // Unmarshaler is the interface implemented by objects that can unmarshal a Javascript object.
 type Unmarshaler interface {
 	UnmarshalJavascript(javascriptValue app.Value) error
@@ -231,22 +236,30 @@ func parseValue(javascriptValue app.Value, targetValue reflect.Value) error {
 			slog.Debug("parseValue: Target is an interface.", "javascriptValue", javascriptValue, "targetValue", targetValue, "targetType", targetValue.Type())
 		}
 
-		if targetValue.Type() == reflect.TypeFor[any]() {
-			if debug {
-				slog.Debug("parseValue: Target is an any.", "javascriptValue", javascriptValue, "targetValue", targetValue, "targetType", targetValue.Type())
+		if unmarshaler, ok := unmarshalers[targetValue.Type()]; ok {
+			arguments := []reflect.Value{
+				reflect.ValueOf(javascriptValue),
+			}
+			returnValues := unmarshaler.Call(arguments)
+			if len(returnValues) != 2 {
+				// It should be impossible for this to happen.
+				return fmt.Errorf("unmarshaler returned %d values, expected 2", len(returnValues))
+			}
+			if returnValues[1].Type() == reflect.TypeFor[error]() && !returnValues[1].IsNil() {
+				return returnValues[1].Interface().(error)
+			}
+			if returnValues[0].Type() != targetValue.Type() {
+				// It should be impossible for this to happen.
+				return fmt.Errorf("unmarshaler returned a value of type %s, expected %s", returnValues[0].Type().String(), targetValue.Type().String())
 			}
 
-			nativePropertyValue, err := valueToNative(javascriptValue)
-			if err != nil {
-				return fmt.Errorf("failed to convert javascript value to native: %w", err)
-			}
-
-			targetValue.Set(reflect.ValueOf(nativePropertyValue))
-		} else {
-			return fmt.Errorf("unsupported target interface: %T", targetValue.Type().String())
+			targetValue.Set(returnValues[0])
+			return nil
 		}
+
+		return fmt.Errorf("%w: %s", ErrUnsupportedTargetInterface, targetValue.Type().String())
 	default:
-		return fmt.Errorf("unsupported target value kind: %s", targetValue.Kind())
+		return fmt.Errorf("%w: %s", ErrUnsupportedTargetValueKind, targetValue.Kind())
 	}
 	return nil
 }
